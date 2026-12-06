@@ -1,10 +1,11 @@
-const CACHE_NAME = 'echodeck-v1.0.0';
+const CACHE_NAME = 'echodeck-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './data.js',
   './srs.js',
+  './tts.js',
   './app.js',
   './manifest.json',
   './icons/icon.svg',
@@ -35,6 +36,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+
+  const url = new URL(event.request.url);
+  // Never intercept cross-origin APIs (Kokoro server, Dictionary API, CDN models)
+  if (url.origin !== self.location.origin) return;
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

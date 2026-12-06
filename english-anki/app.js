@@ -9,6 +9,7 @@
   const STORAGE_KEY = 'echodeck_state_v1';
   const DATA = window.ECHO_DATA;
   const SRS = window.SRS;
+  const TTS = window.ECHO_TTS;
 
   // ==================== Helpers ====================
   function todayKey(d = new Date()) {
@@ -78,6 +79,13 @@
         dailyGoal: 30,
         dailyNewLimit: 20,
         dailyReviewLimit: 100,
+        ttsEngine: 'auto',
+        remoteTtsUrl: '',
+        remoteTtsModel: 'kokoro',
+        remoteTtsVoice: 'af_heart',
+        remoteTtsKey: '',
+        enableLocalKokoro: false,
+        localKokoroVoice: 'af_heart',
         ttsVoice: '',
         ttsRate: 1.0,
         autoSpeakWord: false,
@@ -162,96 +170,71 @@
     if (state.settings.theme === 'system') applyTheme();
   });
 
-  // ==================== American TTS Engine (iOS Safari Safe) ====================
-  let availableVoices = [];
-
-  function loadVoices() {
-    if (!('speechSynthesis' in window)) return;
-    const all = window.speechSynthesis.getVoices() || [];
-    const enVoices = all.filter((v) => /^en[-_]/i.test(v.lang));
-    // Sort en-US voices first, preferring high-quality Apple/Google voices
-    const preferredNames = ['Samantha', 'Ava', 'Allison', 'Aaron', 'Nicky', 'Google US English', 'Microsoft Aria', 'Microsoft Jenny'];
-    enVoices.sort((a, b) => {
-      const aUS = /en[-_]US/i.test(a.lang) ? 0 : 1;
-      const bUS = /en[-_]US/i.test(b.lang) ? 0 : 1;
-      if (aUS !== bUS) return aUS - bUS;
-      const aPref = preferredNames.findIndex((p) => a.name.includes(p));
-      const bPref = preferredNames.findIndex((p) => b.name.includes(p));
-      const aRank = aPref === -1 ? 99 : aPref;
-      const bRank = bPref === -1 ? 99 : bPref;
-      return aRank - bRank;
-    });
-    availableVoices = enVoices.length ? enVoices : all;
-    populateVoiceSelect();
-  }
-
+  // ==================== Hybrid Studio TTS Integration ====================
   function populateVoiceSelect() {
     const sel = document.getElementById('setVoice');
-    if (!sel) return;
-    const saved = state.settings.ttsVoice || '';
-    sel.innerHTML = `<option value="">자동 선택 (최적 미국식 en-US)</option>`;
-    for (const v of availableVoices) {
-      const opt = document.createElement('option');
-      opt.value = v.name;
-      opt.textContent = `${v.name} (${v.lang})`;
-      if (v.name === saved) opt.selected = true;
-      sel.appendChild(opt);
+    if (sel) {
+      const voices = TTS.loadBrowserVoices();
+      const saved = state.settings.ttsVoice || '';
+      sel.innerHTML = `<option value="">자동 선택 (Natural / Premium 최우선)</option>`;
+      for (const v of voices) {
+        const opt = document.createElement('option');
+        opt.value = v.name;
+        opt.textContent = `${v.name} (${v.lang})`;
+        if (v.name === saved) opt.selected = true;
+        sel.appendChild(opt);
+      }
     }
-  }
 
-  function pickVoice() {
-    if (!availableVoices.length) loadVoices();
-    if (state.settings.ttsVoice) {
-      const exact = availableVoices.find((v) => v.name === state.settings.ttsVoice);
-      if (exact) return exact;
+    const remoteSel = document.getElementById('setRemoteTtsVoice');
+    if (remoteSel) {
+      const savedRemote = state.settings.remoteTtsVoice || 'af_heart';
+      remoteSel.innerHTML = '';
+      const addGroup = (label, list) => {
+        const og = document.createElement('optgroup');
+        og.label = label;
+        list.forEach((item) => {
+          const o = document.createElement('option');
+          o.value = item.id;
+          o.textContent = item.label;
+          if (item.id === savedRemote) o.selected = true;
+          og.appendChild(o);
+        });
+        remoteSel.appendChild(og);
+      };
+      addGroup('Kokoro-82M 공식 원어민 보이스', TTS.KOKORO_VOICES);
+      addGroup('OpenAI TTS 보이스', TTS.OPENAI_VOICES);
     }
-    return availableVoices.find((v) => /en[-_]US/i.test(v.lang)) || availableVoices[0] || null;
   }
 
   function stopSpeaking() {
     seqPlaying = false;
     clearTimeout(seqTimer);
-    if ('speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel();
-      } catch (_) {}
-    }
+    TTS.stop();
   }
 
   function speakText(text, customRate, onEnd) {
     if (!text) return;
-    if (!('speechSynthesis' in window)) {
-      showToast('이 브라우저는 음성 재생(TTS)을 지원하지 않습니다.');
-      return;
-    }
-    try {
-      window.speechSynthesis.cancel();
-    } catch (_) {}
+    TTS.speak(text, state.settings, {
+      rate: customRate,
+      onEnd,
+      onStatus: (msg) => showToast(msg)
+    }).then(() => {
+      if (activeTab === 'settings') refreshAudioCacheStats();
+    });
+  }
 
-    const utter = new SpeechSynthesisUtterance(text);
-    const voice = pickVoice();
-    if (voice) utter.voice = voice;
-    utter.lang = (voice && voice.lang) || 'en-US';
-    utter.rate = Number(customRate || state.settings.ttsRate || 1.0);
-    utter.pitch = 1.0;
-    if (typeof onEnd === 'function') {
-      utter.onend = onEnd;
-      utter.onerror = onEnd;
-    }
-
-    // Small delay avoids iOS Safari cancel->speak race bug
-    setTimeout(() => {
-      try {
-        window.speechSynthesis.speak(utter);
-      } catch (_) {
-        showToast('음성 재생을 시작할 수 없습니다.');
-      }
-    }, 45);
+  async function refreshAudioCacheStats() {
+    const el = document.getElementById('ttsCacheStats');
+    if (!el) return;
+    const stats = await TTS.getCacheStats();
+    const mb = (stats.bytes / (1024 * 1024)).toFixed(2);
+    el.textContent = `저장됨: ${stats.count}개 (${mb} MB)`;
   }
 
   if ('speechSynthesis' in window) {
-    loadVoices();
-    window.speechSynthesis.onvoiceschanged = loadVoices;
+    TTS.loadBrowserVoices();
+    window.speechSynthesis.onvoiceschanged = populateVoiceSelect;
   }
 
   // ==================== Navigation ====================
@@ -1040,11 +1023,17 @@
     document.getElementById('setDailyGoal').value = state.settings.dailyGoal;
     document.getElementById('setDailyNew').value = state.settings.dailyNewLimit;
     document.getElementById('setDailyReview').value = state.settings.dailyReviewLimit;
+    document.getElementById('setTtsEngine').value = state.settings.ttsEngine || 'auto';
+    document.getElementById('setRemoteTtsUrl').value = state.settings.remoteTtsUrl || '';
+    document.getElementById('setRemoteTtsModel').value = state.settings.remoteTtsModel || 'kokoro';
+    document.getElementById('setRemoteTtsKey').value = state.settings.remoteTtsKey || '';
+    document.getElementById('setEnableLocalKokoro').checked = !!state.settings.enableLocalKokoro;
     document.getElementById('setTtsRate').value = String(state.settings.ttsRate);
     document.getElementById('setAutoSpeakWord').checked = !!state.settings.autoSpeakWord;
     document.getElementById('setAutoSpeakExample').checked = !!state.settings.autoSpeakExample;
     document.getElementById('setTheme').value = state.settings.theme || 'system';
     populateVoiceSelect();
+    refreshAudioCacheStats();
   }
 
   async function shareOrDownloadFile(content, filename, mimeType) {
@@ -1362,6 +1351,83 @@
     saveNumSetting('setDailyNew', 'dailyNewLimit', 1, 100);
     saveNumSetting('setDailyReview', 'dailyReviewLimit', 10, 500);
 
+    document.getElementById('setTtsEngine').addEventListener('change', (e) => {
+      state.settings.ttsEngine = e.target.value;
+      saveState();
+      showToast('TTS 엔진 모드가 저장되었습니다.');
+    });
+    document.getElementById('setRemoteTtsUrl').addEventListener('change', (e) => {
+      state.settings.remoteTtsUrl = e.target.value.trim();
+      saveState();
+      showToast('TTS 서버 주소가 저장되었습니다.');
+    });
+    document.getElementById('setRemoteTtsModel').addEventListener('change', (e) => {
+      state.settings.remoteTtsModel = e.target.value.trim() || 'kokoro';
+      saveState();
+    });
+    document.getElementById('setRemoteTtsVoice').addEventListener('change', (e) => {
+      state.settings.remoteTtsVoice = e.target.value;
+      state.settings.localKokoroVoice = e.target.value;
+      saveState();
+    });
+    document.getElementById('setRemoteTtsKey').addEventListener('change', (e) => {
+      state.settings.remoteTtsKey = e.target.value.trim();
+      saveState();
+    });
+    document.getElementById('setEnableLocalKokoro').addEventListener('change', (e) => {
+      if (e.target.checked && TTS.isIOS) {
+        showToast('아이폰 Safari는 메모리 제한으로 로컬 Kokoro가 비활성화됩니다. 서버 URL을 권장합니다.');
+      }
+      state.settings.enableLocalKokoro = e.target.checked;
+      saveState();
+    });
+    document.getElementById('btnPresetKokoro').addEventListener('click', () => {
+      state.settings.ttsEngine = 'auto';
+      state.settings.remoteTtsModel = 'kokoro';
+      state.settings.remoteTtsVoice = 'af_heart';
+      saveState();
+      renderSettings();
+      showToast('Kokoro-FastAPI 프리셋 적용! 서버 HTTPS 주소를 입력해 주세요.');
+    });
+    document.getElementById('btnPresetOpenai').addEventListener('click', () => {
+      state.settings.ttsEngine = 'auto';
+      state.settings.remoteTtsUrl = 'https://api.openai.com/v1/audio/speech';
+      state.settings.remoteTtsModel = 'gpt-4o-mini-tts';
+      state.settings.remoteTtsVoice = 'coral';
+      saveState();
+      renderSettings();
+      showToast('OpenAI TTS 프리셋 적용! API 키를 입력하면 바로 동작합니다.');
+    });
+    document.getElementById('btnCopyKokoroDocker').addEventListener('click', async () => {
+      const cmd = document.getElementById('kokoroDockerCmd').textContent;
+      const ok = await copyText(cmd);
+      showToast(ok ? 'Docker 실행 명령어가 복사되었습니다!' : '복사에 실패했습니다.');
+    });
+    document.getElementById('btnPreCacheAudio').addEventListener('click', async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      const items = [];
+      state.cards.forEach((c) => {
+        if (c.word) items.push(c.word);
+        if (c.exampleEn && state.settings.remoteTtsUrl) items.push(c.exampleEn);
+      });
+      const uniqueItems = Array.from(new Set(items));
+      showToast(`총 ${uniqueItems.length}개 오디오를 미리 다운로드합니다...`);
+      const res = await TTS.preCacheTexts(uniqueItems, state.settings, ({ done, total }) => {
+        btn.textContent = `⏳ 캐싱 중 (${done}/${total})`;
+      });
+      btn.disabled = false;
+      btn.textContent = '⬇️ 전체 카드 오디오 미리 받기';
+      await refreshAudioCacheStats();
+      showToast(`오프라인 캐싱 완료! (${res.cachedNow}개 저장됨)`);
+    });
+    document.getElementById('btnClearAudioCache').addEventListener('click', async () => {
+      if (!confirm('기기에 캐시된 모든 오디오 파일을 삭제할까요?')) return;
+      await TTS.clearCache();
+      await refreshAudioCacheStats();
+      showToast('오디오 캐시를 비웠습니다.');
+    });
+
     document.getElementById('setVoice').addEventListener('change', (e) => {
       state.settings.ttsVoice = e.target.value;
       saveState();
@@ -1384,7 +1450,7 @@
       applyTheme();
     });
     document.getElementById('btnTestTts').addEventListener('click', () => {
-      speakText('Practice makes permanent. We had to abort the plan when it started raining.');
+      speakText('We had to abort the whole plan when it started pouring.');
     });
 
     // Backup & Restore

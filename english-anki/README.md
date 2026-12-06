@@ -38,11 +38,30 @@
 
 ---
 
+## 🔊 원어민 고품질 TTS (Kokoro-FastAPI · 무료 원어민 MP3 · 로컬 Kokoro-82M)
+
+앱 자체는 GitHub Pages(`https://jhlee0619.github.io/english-anki/`)를 그대로 사용하고, 필요할 때만 서버에 **Kokoro-FastAPI**를 띄워 연결하면 로그인 없이 아이폰에서도 초고품질 원어민 음성을 쓸 수 있습니다.
+
+1. **기본(무료 · 설정 불필요):** 영단어는 Free Dictionary API에서 **실제 미국인 원어민 녹음 MP3**를 자동 재생하고 기기(IndexedDB)에 캐싱합니다.
+2. **PC 로컬 Kokoro-82M (무료 · 서버 불필요):** `[설정 → PC에서 브라우저 로컬 Kokoro-82M 사용]`을 켜면 Chrome/Edge 브라우저 안에서 Kokoro-82M 모델을 직접 실행합니다.
+3. **아이폰 + PC 공용 Kokoro-FastAPI 서버 연결 (최강 추천):**
+   ```bash
+   # NVIDIA GPU 서버
+   docker run -d --name kokoro --gpus all -p 8880:8880 --restart unless-stopped ghcr.io/remsky/kokoro-fastapi-gpu:latest
+
+   # CPU 전용 서버
+   docker run -d --name kokoro -p 8880:8880 --restart unless-stopped ghcr.io/remsky/kokoro-fastapi-cpu:latest
+   ```
+   Cloudflare Tunnel(`cloudflared tunnel --url http://localhost:8880`)이나 Tailscale Funnel로 HTTPS 주소를 만든 뒤 앱 `[설정 → Kokoro 서버 URL]`에 입력하면 됩니다. 한 번 생성한 오디오는 아이폰 IndexedDB에 자동 저장되어 오프라인에서도 재사용됩니다.
+
+---
+
 ## 📁 파일 구성
 - `index.html` — 앱 메인 화면 및 iOS PWA 메타태그
 - `styles.css` — 라이트/다크 모드 및 iOS Safe-Area 반응형 스타일
 - `srs.js` — SM-2 간격 반복(SRS) 스케줄링 엔진
+- `tts.js` — Kokoro-FastAPI / 로컬 kokoro-js / 무료 원어민 사전 MP3 / IndexedDB 오디오 캐시 엔진
 - `data.js` — 고빈도 기본 덱 45장, 미국식 IPA 14종, 텅 트위스터 12종, ChatGPT 프롬프트 4종
-- `app.js` — 상태 관리, TTS, 대량 파서, 히트맵, iOS 공유 백업 등 앱 컨트롤러
+- `app.js` — 상태 관리, 대량 파서, 히트맵, iOS 공유 백업 등 앱 컨트롤러
 - `manifest.json` / `sw.js` — PWA 매니페스트 및 오프라인 Service Worker
 - `icons/` — 아이폰 홈 화면용 앱 아이콘(`apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon.svg`)

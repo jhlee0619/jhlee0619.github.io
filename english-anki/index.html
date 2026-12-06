@@ -347,9 +347,58 @@
         </div>
 
         <div class="card-panel">
-          <h3>🔊 미국식 음성(TTS) 설정</h3>
+          <h3>🔊 원어민 고품질 TTS 설정 (Kokoro · 사전 MP3 · OpenAI)</h3>
           <div class="setting-row setting-col">
-            <label for="setVoice">음성 선택 (en-US 권장)</label>
+            <label for="setTtsEngine">음성 엔진 모드</label>
+            <select id="setTtsEngine" class="input">
+              <option value="auto">스마트 자동 (Kokoro 서버 → 원어민 사전 MP3 → 기기 음성)</option>
+              <option value="remote">원격 Kokoro-FastAPI / OpenAI TTS 서버</option>
+              <option value="kokoro-local">PC 브라우저 로컬 Kokoro-82M (무료 · PC 권장)</option>
+              <option value="dictionary">무료 원어민 사전 MP3 (단어) + 기기 음성</option>
+              <option value="browser">기기 내장 음성만 사용</option>
+            </select>
+          </div>
+
+          <div class="setting-row setting-col" style="border-bottom:none; padding-bottom:4px;">
+            <label>빠른 서버 프리셋</label>
+            <div class="backup-grid">
+              <button id="btnPresetKokoro" type="button" class="btn btn-secondary">🎙️ Kokoro-FastAPI</button>
+              <button id="btnPresetOpenai" type="button" class="btn btn-outline">🤖 OpenAI TTS</button>
+            </div>
+          </div>
+
+          <div class="setting-row setting-col">
+            <label for="setRemoteTtsUrl">Kokoro / OpenAI 호환 서버 URL (HTTPS)</label>
+            <input id="setRemoteTtsUrl" type="url" class="input" placeholder="예: https://tts.myserver.com/v1/audio/speech" />
+            <p class="muted-text">비워 두면 영단어는 무료 원어민 사전 MP3로 자동 재생됩니다. 베이스 URL만 입력해도 <code>/v1/audio/speech</code>가 자동 연결됩니다.</p>
+          </div>
+
+          <div class="form-row-2" style="margin-bottom:8px;">
+            <div class="form-group">
+              <label for="setRemoteTtsModel">모델</label>
+              <input id="setRemoteTtsModel" type="text" class="input" placeholder="kokoro 또는 gpt-4o-mini-tts" />
+            </div>
+            <div class="form-group">
+              <label for="setRemoteTtsVoice">원어민 목소리</label>
+              <select id="setRemoteTtsVoice" class="input"></select>
+            </div>
+          </div>
+
+          <div class="setting-row setting-col">
+            <label for="setRemoteTtsKey">인증 토큰 / API Key (선택 · 기기에만 저장)</label>
+            <input id="setRemoteTtsKey" type="password" class="input" placeholder="Kokoro 서버 인증 토큰 또는 OpenAI sk-..." />
+          </div>
+
+          <div class="setting-row">
+            <div>
+              <label for="setEnableLocalKokoro">PC에서 브라우저 로컬 Kokoro-82M 사용</label>
+              <p class="muted-text">서버 없이 PC(Chrome/Edge)에서 무료 로컬 합성 (~86MB 1회 다운로드, 아이폰에서는 자동 비활성)</p>
+            </div>
+            <input id="setEnableLocalKokoro" type="checkbox" class="toggle" />
+          </div>
+
+          <div class="setting-row setting-col">
+            <label for="setVoice">폴백 기기 음성 (Natural / Premium 권장)</label>
             <select id="setVoice" class="input"></select>
           </div>
           <div class="setting-row">
@@ -376,7 +425,35 @@
             </div>
             <input id="setAutoSpeakExample" type="checkbox" class="toggle" />
           </div>
-          <button id="btnTestTts" class="btn btn-outline btn-block">🔊 미국식 발음 테스트하기</button>
+          <button id="btnTestTts" class="btn btn-primary btn-block" style="margin-top:8px;">🔊 현재 설정으로 원어민 발음 테스트</button>
+
+          <div style="margin-top:14px; padding-top:12px; border-top:1px solid var(--border);">
+            <div class="panel-head" style="margin-bottom:8px;">
+              <strong style="font-size:13px;">💾 오프라인 오디오 캐시</strong>
+              <span id="ttsCacheStats" class="muted-text">계산 중...</span>
+            </div>
+            <div class="backup-grid">
+              <button id="btnPreCacheAudio" type="button" class="btn btn-secondary">⬇️ 전체 카드 오디오 미리 받기</button>
+              <button id="btnClearAudioCache" type="button" class="btn btn-outline">🗑️ 오디오 캐시 비우기</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-panel">
+          <h3>🖥️ 내 서버에 Kokoro-FastAPI 1분 띄우기 (무료 원어민 TTS)</h3>
+          <p class="muted-text" style="margin-bottom:8px;">
+            웹 앱은 계속 이 주소(GitHub Pages)를 쓰고, 서버에는 <b>Kokoro-FastAPI</b>만 띄워 위 URL에 연결하면 로그인 없이 아이폰에서도 초고품질 Kokoro 발음 + 오프라인 캐싱을 쓸 수 있습니다.
+          </p>
+          <pre id="kokoroDockerCmd" style="background:var(--surface-2); border:1px solid var(--border); border-radius:10px; padding:10px; font-size:11px; overflow-x:auto; margin:0 0 8px;"># NVIDIA GPU 서버
+docker run -d --name kokoro --gpus all -p 8880:8880 --restart unless-stopped ghcr.io/remsky/kokoro-fastapi-gpu:latest
+
+# CPU 전용 서버
+docker run -d --name kokoro -p 8880:8880 --restart unless-stopped ghcr.io/remsky/kokoro-fastapi-cpu:latest</pre>
+          <button id="btnCopyKokoroDocker" type="button" class="btn btn-outline btn-block" style="margin-bottom:8px;">📋 Docker 실행 명령어 복사</button>
+          <p class="muted-text">
+            💡 <b>HTTPS 연결 팁:</b> 아이폰 PWA(HTTPS)에서 접속하려면 서버 8880 포트를 <b>Cloudflare Tunnel(<code>cloudflared tunnel</code>)</b>, <b>Tailscale Funnel</b>, 또는 Nginx HTTPS로 노출한 주소를 입력해 주세요.<br/>
+            💡 <b>아이폰 기본 음성 업그레이드:</b> 아이폰 <code>설정 → 손쉬운 사용 → 음성 콘텐츠 → 음성 → 영어(미국)</code>에서 <b>Ava(프리미엄)</b> 또는 <b>Samantha(향상된 품질)</b>를 무료 다운로드하면 서버 없이도 훨씬 자연스러워집니다.
+          </p>
         </div>
 
         <div class="card-panel">
@@ -571,6 +648,7 @@
 
   <script src="./data.js"></script>
   <script src="./srs.js"></script>
+  <script src="./tts.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
