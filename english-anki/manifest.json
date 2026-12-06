@@ -1,0 +1,32 @@
+{
+  "name": "EchoDeck — 영어 SRS 암기",
+  "short_name": "EchoDeck",
+  "description": "과학적 간격 반복(SRS), 예문·뉘앙스, 미국식 TTS 발음 및 IPA·텅 트위스터를 지원하는 아이폰용 Anki 스타일 영어 회화 암기 앱",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F172A",
+  "theme_color": "#4F46E5",
+  "lang": "ko",
+  "categories": ["education", "productivity"],
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
+}
